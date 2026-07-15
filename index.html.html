@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Space Invaders</title>
+  <style>
+    body {
+      margin: 0;
+      background: #000;
+      color: #fff;
+      font-family: sans-serif;
+      text-align: center;
+      touch-action: manipulation;
+    }
+    canvas {
+      background: #111;
+      display: block;
+      margin: 10px auto;
+      border: 2px solid #333;
+      max-width: 95vw;
+      max-height: 70vh;
+    }
+    .controls {
+      display: flex;
+      justify-content: center;
+      gap: 15px;
+      margin-top: 10px;
+    }
+    button {
+      background: #222;
+      color: #0f0;
+      border: 2px solid #0f0;
+      padding: 15px 25px;
+      font-size: 18px;
+      border-radius: 8px;
+      user-select: none;
+    }
+    button:active {
+      background: #0f0;
+      color: #000;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>SPACE INVADERS</h1>
+  <div>SCORE: <span id="score">0</span></div>
+  <canvas id="gameCanvas" width="400" height="500"></canvas>
+
+  <!-- スマホ用コントローラー -->
+  <div class="controls">
+    <button id="leftBtn">◀ 左</button>
+    <button id="fireBtn">🔥 発射</button>
+    <button id="rightBtn">右 ▶</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const scoreEl = document.getElementById("score");
+
+    let score = 0;
+    let gameOver = false;
+
+    // プレイヤー（自機）
+    const player = {
+      x: canvas.width / 2 - 15,
+      y: canvas.height - 30,
+      width: 30,
+      height: 15,
+      speed: 4,
+      dx: 0
+    };
+
+    // 弾
+    const bullets = [];
+    const bulletSpeed = 6;
+
+    // 敵（インベーダー）
+    const rows = 4;
+    const cols = 6;
+    const invaders = [];
+    let invaderDirection = 1;
+    let invaderSpeed = 1;
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        invaders.push({
+          x: c * 45 + 50,
+          y: r * 35 + 30,
+          width: 30,
+          height: 20,
+          alive: true
+        });
+      }
+    }
+
+    // 操作処理（キーボード）
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft") player.dx = -player.speed;
+      if (e.key === "ArrowRight") player.dx = player.speed;
+      if (e.key === " " || e.key === "Spacebar") shoot();
+    });
+
+    document.addEventListener("keyup", (e) => {
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") player.dx = 0;
+    });
+
+    // 操作処理（スマホボタン）
+    const setupBtn = (btn, startFn, endFn) => {
+      btn.addEventListener("touchstart", (e) => { e.preventDefault(); startFn(); });
+      btn.addEventListener("touchend", (e) => { e.preventDefault(); endFn(); });
+      btn.addEventListener("mousedown", startFn);
+      btn.addEventListener("mouseup", endFn);
+    };
+
+    setupBtn(document.getElementById("leftBtn"), () => player.dx = -player.speed, () => player.dx = 0);
+    setupBtn(document.getElementById("rightBtn"), () => player.dx = player.speed, () => player.dx = 0);
+    document.getElementById("fireBtn").addEventListener("click", shoot);
+
+    function shoot() {
+      if (gameOver) return;
+      bullets.push({
+        x: player.x + player.width / 2 - 2,
+        y: player.y,
+        width: 4,
+        height: 10
+      });
+    }
+
+    // ゲーム更新ループ
+    function update() {
+      if (gameOver) return;
+
+      // 自機移動
+      player.x += player.dx;
+      if (player.x < 0) player.x = 0;
+      if (player.x + player.width > canvas.width) player.x = canvas.width - player.width;
+
+      // 弾移動
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        bullets[i].y -= bulletSpeed;
+        if (bullets[i].y < 0) bullets.splice(i, 1);
+      }
+
+      // 敵移動
+      let hitWall = false;
+      invaders.forEach(invader => {
+        if (!invader.alive) return;
+        invader.x += invaderSpeed * invaderDirection;
+        if (invader.x <= 0 || invader.x + invader.width >= canvas.width) {
+          hitWall = true;
+        }
+        // 敗北条件（自機まで到達）
+        if (invader.y + invader.height >= player.y) {
+          gameOver = true;
+        }
+      });
+
+      if (hitWall) {
+        invaderDirection *= -1;
+        invaders.forEach(invader => invader.y += 10);
+      }
+
+      // 命中判定
+      bullets.forEach((bullet, bIdx) => {
+        invaders.forEach(invader => {
+          if (invader.alive &&
+              bullet.x < invader.x + invader.width &&
+              bullet.x + bullet.width > invader.x &&
+              bullet.y < invader.y + invader.height &&
+              bullet.y + bullet.height > invader.y) {
+            invader.alive = false;
+            bullets.splice(bIdx, 1);
+            score += 100;
+            scoreEl.textContent = score;
+          }
+        });
+      });
+    }
+
+    // 描画処理
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // 自機
+      ctx.fillStyle = "#0f0";
+      ctx.fillRect(player.x, player.y, player.width, player.height);
+
+      // 弾
+      ctx.fillStyle = "#fff";
+      bullets.forEach(b => ctx.fillRect(b.x, b.y, b.width, b.height));
+
+      // 敵
+      ctx.fillStyle = "#f00";
+      invaders.forEach(invader => {
+        if (invader.alive) {
+          ctx.fillRect(invader.x, invader.y, invader.width, invader.height);
+        }
+      });
+
+      if (gameOver) {
+        ctx.fillStyle = "#fff";
+        ctx.font = "30px sans-serif";
+        ctx.fillText("GAME OVER", 110, 250);
+      }
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    loop();
+  </script>
+</body>
+</html>
